@@ -1762,12 +1762,9 @@
           <h1 class="trip-title" style="cursor:default">Eventos</h1>
         </div>
         <div class="board-actions">
-          <select class="board-select" id="evFilter" aria-label="Filtrar eventos">
-            <option value="all">Todos los eventos</option>
-            <option value="mine">Mis eventos</option>
-          </select>
-          <button class="board-btn solid" id="newEvBtn">+ Nuevo evento</button>
-          <button class="board-btn" id="logoutBtn">Salir</button>
+          <button class="board-btn user-only" id="sharePageBtn">Compartir mis eventos</button>
+          <button class="board-btn solid user-only" id="newEvBtn">+ Nuevo evento</button>
+          <button class="board-btn user-only" id="logoutBtn">Salir</button>
         </div>
       </div>
       <p class="home-sub">Elegí un evento para reservar tu asiento, registrá tu auto si podés ayudar con el transporte,
@@ -1793,8 +1790,8 @@
       </div>
       <div class="flight" id="flight"></div>
       <div class="board-actions"><button class="board-btn" id="backBtn">← Todos los eventos</button><button
-          class="board-btn" id="shareCodeBtn" hidden>Copiar código</button><button
-          class="board-btn owner-only" id="editTripBtn">Editar evento, horarios y lugares</button></div>
+          class="board-btn" id="shareCodeBtn" hidden>Copiar código</button><button class="board-btn owner-only"
+          id="editTripBtn">Editar evento, horarios y lugares</button></div>
       <div class="stats" id="stats"></div>
     </header>
 
@@ -1856,6 +1853,10 @@
           <input type="text" id="seatName" list="peopleList" placeholder="Escribí o elegí un nombre" autocomplete="off">
           <datalist id="peopleList"></datalist>
         </div>
+        <div class="field">
+          <label for="seatWhatsapp">WhatsApp</label>
+          <input type="tel" id="seatWhatsapp" placeholder="Ej: +54 9 11 1234-5678" autocomplete="tel">
+        </div>
         <fieldset class="seg">
           <legend>Viaja en este asiento</legend>
           <div class="seg-opts">
@@ -1864,10 +1865,12 @@
             <label><input type="radio" name="legs" value="vuelta" id="legsVuelta"><span>Solo vuelta</span></label>
           </div>
         </fieldset>
-        <label class="check" for="seatConfirm">
+        <label class="check" for="seatConfirm" id="seatConfirmRow">
           <input type="checkbox" id="seatConfirm">
           <span><b>Confirmado</b><small>Está 100% seguro que viaja en este asiento.</small></span>
         </label>
+        <div class="banner" id="seatPayNote" hidden>Tu lugar queda <b>Reservado</b>. Te contactaremos por WhatsApp para
+          validar el pago y confirmarlo.</div>
         <p class="hint" id="seatHint"></p>
         <div class="actions">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -2005,11 +2008,11 @@
     const SUPABASE_KEY = 'sb_publishable_NHMpuCIW7vA2Xi4iIFhirw_-3Eo72E2';
     const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
-    const S = { db: sb, user: null, guest: null, cars: [], seats: {}, people: [], trip: {}, leg: 'ida', ready: { cars: false, seats: false, people: false, events: false }, editSeat: null, editCar: null, allCars: [], allPeople: [], events: [], ev: null, view: null, filter: 'all' };
+    const S = { db: sb, user: null, guest: null, publicOrg: null, cars: [], seats: {}, people: [], trip: {}, leg: 'ida', ready: { cars: false, seats: false, people: false, events: false }, editSeat: null, editCar: null, allCars: [], allPeople: [], events: [], ev: null, view: null };
     try { S.guest = JSON.parse(localStorage.getItem('checkinGuest') || 'null'); } catch { S.guest = null; }
-    const saveGuest = () => { try { S.guest ? localStorage.setItem('checkinGuest', JSON.stringify(S.guest)) : localStorage.removeItem('checkinGuest'); } catch {} };
-    const isGuest = () => !!(!S.user && S.guest);
-    const canModifySeat = s => !isGuest() || !s || !!(S.guest?.personId && s.personId === S.guest.personId);
+    const saveGuest = () => { try { S.guest ? localStorage.setItem('checkinGuest', JSON.stringify(S.guest)) : localStorage.removeItem('checkinGuest'); } catch { } };
+    const isGuest = () => !!(!S.user && (S.guest || S.publicOrg));
+    const canModifySeat = s => !isGuest() || !s || !!(S.guest?.eventId === S.ev && S.guest?.personId && s.personId === S.guest.personId);
     const genCode = () => { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)]; return s; };
     const $ = s => document.querySelector(s);
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2030,8 +2033,8 @@
     const toEvRow = (id, d) => ({ id, code: d.code || genCode(), user_id: d.user_id || S.user?.id, owner_name: d.owner_name ?? userLabel(S.user), title: d.title, type: d.type || 'Templo', date: d.date || '', meet: d.meet || '', from_place: d.from || '', depart: d.depart || '', to_place: d.to || '', show_time: d.show || '', back_place: d.backPlace || '', back_time: d.backTime || '', created_at: d.createdAt || Date.now() });
     const fromCarRow = r => ({ id: r.id, event: r.event_id, user_id: r.user_id, model: r.model, driver: r.driver, layout: r.layout || '5', order: r.sort_order ?? 0 });
     const toCarRow = (id, d) => ({ id, event_id: d.event, user_id: S.user?.id || null, model: d.model, driver: d.driver, layout: d.layout || '5', sort_order: d.order ?? Date.now() });
-    const fromPersonRow = r => ({ id: r.id, event: r.event_id, user_id: r.user_id, name: r.name, createdAt: r.created_at });
-    const toPersonRow = (id, d) => ({ id, event_id: d.event, user_id: S.user?.id || null, name: d.name, created_at: d.createdAt || Date.now() });
+    const fromPersonRow = r => ({ id: r.id, event: r.event_id, user_id: r.user_id, name: r.name, whatsapp: r.whatsapp || '', createdAt: r.created_at });
+    const toPersonRow = (id, d) => ({ id, event_id: d.event, user_id: S.user?.id || null, name: d.name, whatsapp: d.whatsapp || '', created_at: d.createdAt || Date.now() });
     const fromSeatRow = r => ({ id: r.id, event: r.event_id, car: r.car_id, leg: r.leg, code: r.code, personId: r.person_id, name: r.name, confirmed: !!r.confirmed, at: r.updated_at });
     const toSeatRow = (id, d) => ({ id, event_id: d.event, car_id: d.car, leg: d.leg, code: d.code, person_id: d.personId, name: d.name, confirmed: !!d.confirmed, user_id: S.user?.id || null, updated_at: d.at || Date.now() });
 
@@ -2072,9 +2075,9 @@
       const T = S.trip;
       const evCode = T.code || T.id || '';
       $('#tripDate').textContent = (T.date ? 'Check-in · ' + fmtDate(T.date) : 'Check-in · salida y regreso') + (evCode ? ' · CÓDIGO: ' + evCode : '');
-      $('#backBtn').textContent = isGuest() ? '← Salir del evento' : '← Todos los eventos';
+      $('#backBtn').textContent = (isGuest() && !S.publicOrg) ? '← Salir del evento' : '← Todos los eventos';
       const scb = $('#shareCodeBtn');
-      if (scb) { scb.hidden = !evCode; scb.textContent = `Copiar código (${evCode})`; }
+      if (scb) { scb.hidden = isGuest() || !evCode; scb.textContent = `Copiar código (${evCode})`; }
       const cell = (lbl, time, place, empty) => `<div class="fi"><span class="lbl">${lbl}</span><span class="t">${esc(time || '--:--')}</span><span class="p ${place ? '' : 'dim'}">${esc(place || empty)}</span></div>`;
       $('#flight').innerHTML =
         cell('HORA PARA ESTAR', T.meet, T.from ? 'en ' + T.from : '', 'Lugar sin cargar') +
@@ -2112,7 +2115,7 @@
           const s = S.seats[seatId(car.id, S.leg, code)];
           const p = s && person(s.personId);
           const name = p ? p.name : (s ? s.name : '');
-          const mine = !!(s && isGuest() && S.guest?.personId && s.personId === S.guest.personId);
+          const mine = !!(s && isGuest() && S.guest?.eventId === S.ev && S.guest?.personId && s.personId === S.guest.personId);
           const showName = !isGuest() || mine;
           const seatTxt = !s ? '' : (showName ? first(name) : (s.confirmed ? 'Confirmado' : 'Reservado'));
           if (!s) free++;
@@ -2143,9 +2146,13 @@
       $('#paxCount').textContent = S.people.length ? `${S.people.length} anotados` : '';
       if (!S.ready.people) { ul.innerHTML = '<li class="note">Cargando…</li>'; return; }
       if (!S.people.length) { ul.innerHTML = '<li class="note" style="display:block">Todavía no hay pasajeros anotados. Tocá un asiento libre para reservar tu lugar.</li>'; }
-      else ul.innerHTML = S.people.map(p => `<li><span class="pname">${esc(p.name)}${isGuest() && S.guest?.personId === p.id ? ' (vos)' : ''}</span>${chip(p.id, 'ida')}${chip(p.id, 'vuelta')}
+      else ul.innerHTML = S.people.map(p => {
+        const wa = (p.whatsapp || '').replace(/\D+/g, '');
+        const waLink = wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener" style="font-size:11.5px;color:var(--ok);display:block;text-decoration:none" title="Abrir WhatsApp">${esc(p.whatsapp)}</a>` : '';
+        return `<li><span class="pname">${esc(p.name)}${waLink}</span>${chip(p.id, 'ida')}${chip(p.id, 'vuelta')}
       <button class="pass-btn" data-pass="${esc(p.id)}" aria-label="Boarding pass de ${esc(p.name)}" title="Boarding pass" ${seatOf(p.id, 'ida') || seatOf(p.id, 'vuelta') ? '' : 'disabled'}>${TICKET}</button>
-      ${isGuest() ? '<span></span>' : `<button class="icon-btn" data-delperson="${esc(p.id)}" aria-label="Quitar a ${esc(p.name)}" title="Quitar">✕</button>`}</li>`).join('');
+      ${isGuest() ? '<span></span>' : `<button class="icon-btn" data-delperson="${esc(p.id)}" aria-label="Quitar a ${esc(p.name)}" title="Quitar">✕</button>`}</li>`;
+      }).join('');
       $('#peopleList').innerHTML = isGuest() ? '' : S.people.map(p => `<option value="${esc(p.name)}">`).join('');
       const mn = $('#manifestNote');
       if (mn) mn.textContent = isGuest() ? 'Tocá un asiento libre para reservar tu lugar. Solo podés modificar tu propio asiento.' : 'Tocá un asiento libre para reservarlo. Tocá un chip para ir a ese asiento.';
@@ -2166,12 +2173,22 @@
       $('#seatCar').innerHTML = `<b>${esc(car.model)}</b> · ${esc(car.driver)}`;
       $('#seatLeg').textContent = legName(S.leg) + (s ? (s.confirmed ? ' · CONFIRMADO' : ' · RESERVADO') : ' · LIBRE');
       const nameInp = $('#seatName');
+      const waInp = $('#seatWhatsapp');
       if (isGuest()) {
+        const sameEv = S.guest?.eventId === S.ev;
         nameInp.value = S.guest?.name || curName;
-        nameInp.readOnly = true;
+        nameInp.readOnly = !!(sameEv && S.guest?.personId);
+        waInp.value = p?.whatsapp || S.guest?.whatsapp || '';
+        waInp.required = true;
+        $('#seatConfirmRow').hidden = true;
+        $('#seatPayNote').hidden = false;
       } else {
         nameInp.value = curName;
         nameInp.readOnly = false;
+        waInp.value = p?.whatsapp || '';
+        waInp.required = false;
+        $('#seatConfirmRow').hidden = false;
+        $('#seatPayNote').hidden = true;
       }
       $('#seatConfirm').checked = !!(s && s.confirmed);
       $('#seatClear').hidden = !s;
@@ -2234,15 +2251,17 @@
       e.preventDefault();
       if (!S.db || !S.editSeat) return;
       const name = $('#seatName').value.trim().replace(/\s+/g, ' ');
+      const whatsapp = $('#seatWhatsapp').value.trim();
       if (!name) { $('#seatHint').textContent = 'Escribí el nombre de quién va en este asiento.'; return; }
+      if (isGuest() && !whatsapp) { $('#seatHint').textContent = 'Escribí tu número de WhatsApp para validar tu reserva.'; return; }
       const r = plan();
       if (r.conflict) { $('#seatHint').textContent = r.conflict; return; }
       const { car, code } = S.editSeat;
-      const confirmed = $('#seatConfirm').checked;
+      const confirmed = isGuest() ? false : $('#seatConfirm').checked;
       let p = r.p;
       if (isGuest()) {
-        if (S.guest.personId) {
-          p = person(S.guest.personId) || { id: S.guest.personId, name: S.guest.name || name };
+        if (S.guest?.eventId === S.ev && S.guest?.personId) {
+          p = person(S.guest.personId) || { id: S.guest.personId, name: S.guest.name || name, whatsapp };
         } else if (p && (seatOf(p.id, 'ida') || seatOf(p.id, 'vuelta'))) {
           $('#seatHint').textContent = `Ya hay un pasajero "${p.name}" con asiento asignado. Usá tu nombre completo o elegí otro.`;
           return;
@@ -2250,13 +2269,16 @@
       }
       if (!p) {
         const id = rid('p');
-        const row = toPersonRow(id, { name, event: S.ev, createdAt: Date.now() });
+        const row = toPersonRow(id, { name, whatsapp, event: S.ev, createdAt: Date.now() });
         if (!await safe(sb.from('people').upsert(row))) return;
         p = fromPersonRow(row); S.allPeople.push(p); scope();
+      } else if (whatsapp && p.whatsapp !== whatsapp) {
+        await safe(sb.from('people').update({ whatsapp }).eq('id', p.id));
+        p.whatsapp = whatsapp;
       }
-      if (isGuest() && !S.guest.personId) {
-        S.guest.personId = p.id;
-        S.guest.name = p.name;
+      if (isGuest()) {
+        const evCode = S.trip?.code || S.trip?.id || '';
+        S.guest = { eventId: S.ev, code: evCode, personId: p.id, name: p.name, whatsapp: whatsapp || p.whatsapp || '' };
         saveGuest();
       }
       for (const l of ['ida', 'vuelta']) {
@@ -2363,21 +2385,26 @@
     <div class="ev-stats"><span><b>${st.cars}</b> ${st.cars === 1 ? 'auto' : 'autos'}</span><span><b>${free}</b> ${free === 1 ? 'lugar libre' : 'lugares libres'}</span><span><b>${st.people}</b> anotados</span></div>
     <div class="ev-actions">
       <button class="btn primary" data-enter="${esc(ev.id)}">${st.cars ? 'Reservar asiento' : 'Ver evento'}</button>
-      <button class="btn" data-addcar="${esc(ev.id)}">Registrar mi auto</button>
+      ${isGuest() ? '' : `<button class="btn" data-addcar="${esc(ev.id)}">Registrar mi auto</button>`}
     </div>
   </article>`;
     }
     function renderHome() {
-      const base = S.filter === 'mine' ? S.events.filter(isOwner) : S.events;
+      document.body.classList.toggle('is-guest', isGuest());
+      const base = S.user ? S.events.filter(isOwner) : S.events;
       const list = [...base].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
       const t = today();
       const up = list.filter(e => !e.date || e.date >= t), past = list.filter(e => e.date && e.date < t).reverse();
-      $('#homeUser').textContent = S.user ? `${userLabel(S.user)} · ${S.user.email}` : 'Usuario';
-      $('#evFilter').value = S.filter;
+      if (S.publicOrg) {
+        const orgName = S.events[0]?.owner_name;
+        $('#homeUser').textContent = orgName ? `Eventos de ${orgName}` : 'Eventos disponibles';
+      } else {
+        $('#homeUser').textContent = S.user ? `${userLabel(S.user)} · ${S.user.email}` : 'Usuario';
+      }
       const box = $('#evList');
       if (!S.ready.events) { box.innerHTML = '<div class="empty">Cargando eventos…</div>'; return; }
       if (!list.length) {
-        box.innerHTML = `<div class="empty">${S.filter === 'mine' ? 'Todavía no creaste eventos.' : 'Todavía no hay eventos.'} Tocá <b>+ Nuevo evento</b> para registrar el primero.</div>`;
+        box.innerHTML = `<div class="empty">${S.publicOrg ? 'Este organizador todavía no tiene eventos publicados.' : 'Todavía no creaste eventos. Tocá <b>+ Nuevo evento</b> para registrar el primero.'}</div>`;
         return;
       }
       box.innerHTML = (up.length ? `<div class="ev-grid">${up.map(e => evCard(e, false)).join('')}</div>` : '<div class="empty">No hay eventos próximos.</div>')
@@ -2390,8 +2417,13 @@
       if (ac) { const id = ac.dataset.addcar; enterEvent(id); history.replaceState(null, '', '#' + id); openCar(null); }
     });
     $('#newEvBtn').addEventListener('click', () => openTrip(null));
+    $('#sharePageBtn').addEventListener('click', () => {
+      if (!S.user) return;
+      const url = location.origin + location.pathname + '?u=' + encodeURIComponent(S.user.id);
+      try { navigator.clipboard.writeText(url).then(() => toast('Link de tus eventos copiado'), () => fallbackCopy(url)); } catch { fallbackCopy(url); }
+    });
     $('#backBtn').addEventListener('click', () => {
-      if (isGuest()) {
+      if (isGuest() && !S.publicOrg) {
         S.guest = null; saveGuest();
         if (rtChannel) { sb.removeChannel(rtChannel); rtChannel = null; }
         S.events = []; S.allCars = []; S.allPeople = []; S.seats = {};
@@ -2407,7 +2439,6 @@
       const txt = `Sumate al viaje "${S.trip.title}" con el código ${code}: ${url}`;
       try { navigator.clipboard.writeText(txt).then(() => toast(`Código ${code} y link copiados`), () => fallbackCopy(txt)); } catch { fallbackCopy(txt); }
     });
-    $('#evFilter').addEventListener('change', e => { S.filter = e.target.value; renderHome(); });
 
     /* ---------- Views & routing ---------- */
     function showView(v) {
@@ -2426,7 +2457,14 @@
       scope(); showView('app'); render();
     }
     function route() {
-      if (!S.user && isGuest()) {
+      if (!S.user && S.publicOrg) {
+        const id = decodeURIComponent(location.hash.replace(/^#/, ''));
+        const ev = id && S.events.find(e => e.id === id);
+        if (ev) { enterEvent(id); return; }
+        else if (id && !S.ready.events) return;
+        else { if (S.ev) { S.ev = null; closeModals(); } showView('home'); renderHome(); return; }
+      }
+      if (!S.user && S.guest) {
         const ev = S.events.find(e => e.id === S.guest.eventId);
         if (ev) { enterEvent(ev.id); return; }
         if (!S.ready.events) return;
@@ -2810,22 +2848,48 @@
     let rtChannel = null;
     async function loadAllData() {
       if (!sb || !S.user) return;
-      const [evs, cars, ppl, sts] = await Promise.all([
-        sb.from('events').select('*'),
-        sb.from('cars').select('*'),
-        sb.from('people').select('*'),
-        sb.from('seats').select('*')
-      ]);
-      if (evs.error || cars.error || ppl.error || sts.error) {
-        console.error(evs.error || cars.error || ppl.error || sts.error);
-        toast('Error al cargar datos de Supabase. Verificá las tablas SQL.');
-        return;
-      }
+      const evs = await sb.from('events').select('*').eq('user_id', S.user.id);
+      if (evs.error) { console.error(evs.error); toast('Error al cargar eventos.'); return; }
       S.events = (evs.data || []).map(fromEvRow); S.ready.events = true;
-      S.allCars = (cars.data || []).map(fromCarRow); S.ready.cars = true;
-      S.allPeople = (ppl.data || []).map(fromPersonRow); S.ready.people = true;
-      const m = {}; (sts.data || []).forEach(r => { m[r.id] = fromSeatRow(r); });
-      S.seats = m; S.ready.seats = true;
+      const ids = S.events.map(e => e.id);
+      if (ids.length) {
+        const [cars, ppl, sts] = await Promise.all([
+          sb.from('cars').select('*').in('event_id', ids),
+          sb.from('people').select('*').in('event_id', ids),
+          sb.from('seats').select('*').in('event_id', ids)
+        ]);
+        if (cars.error || ppl.error || sts.error) { console.error(cars.error || ppl.error || sts.error); toast('Error al cargar datos.'); return; }
+        S.allCars = (cars.data || []).map(fromCarRow);
+        S.allPeople = (ppl.data || []).map(fromPersonRow);
+        const m = {}; (sts.data || []).forEach(r => { m[r.id] = fromSeatRow(r); }); S.seats = m;
+      } else {
+        S.allCars = []; S.allPeople = []; S.seats = {};
+      }
+      S.ready.cars = true; S.ready.people = true; S.ready.seats = true;
+      subscribeRealtime();
+      refresh();
+    }
+    async function loadUserPublicEvents(orgId) {
+      if (!sb || !orgId) return;
+      const evs = await sb.from('events').select('*').eq('user_id', orgId);
+      if (evs.error) { console.error(evs.error); toast('No se pudieron cargar los eventos.'); return; }
+      S.events = (evs.data || []).map(fromEvRow); S.ready.events = true;
+      const ids = S.events.map(e => e.id);
+      if (ids.length) {
+        const [cars, ppl, sts] = await Promise.all([
+          sb.from('cars').select('*').in('event_id', ids),
+          sb.from('people').select('*').in('event_id', ids),
+          sb.from('seats').select('*').in('event_id', ids)
+        ]);
+        if (!cars.error && !ppl.error && !sts.error) {
+          S.allCars = (cars.data || []).map(fromCarRow);
+          S.allPeople = (ppl.data || []).map(fromPersonRow);
+          const m = {}; (sts.data || []).forEach(r => { m[r.id] = fromSeatRow(r); }); S.seats = m;
+        }
+      } else {
+        S.allCars = []; S.allPeople = []; S.seats = {};
+      }
+      S.ready.cars = true; S.ready.people = true; S.ready.seats = true;
       subscribeRealtime();
       refresh();
     }
@@ -2860,8 +2924,32 @@
     }
     async function loadTable(tbl) {
       if (!sb || (!S.user && !isGuest())) return;
+      if (S.user) {
+        if (tbl === 'events') { await loadAllData(); return; }
+        const ids = S.events.map(e => e.id);
+        if (!ids.length) return;
+        const { data, error } = await sb.from(tbl).select('*').in('event_id', ids);
+        if (error) return;
+        if (tbl === 'cars') { S.allCars = (data || []).map(fromCarRow); S.ready.cars = true; }
+        if (tbl === 'people') { S.allPeople = (data || []).map(fromPersonRow); S.ready.people = true; }
+        if (tbl === 'seats') { const m = {}; (data || []).forEach(r => m[r.id] = fromSeatRow(r)); S.seats = m; S.ready.seats = true; }
+        refresh();
+        return;
+      }
+      if (S.publicOrg) {
+        if (tbl === 'events') { await loadUserPublicEvents(S.publicOrg); return; }
+        const ids = S.events.map(e => e.id);
+        if (!ids.length) return;
+        const { data, error } = await sb.from(tbl).select('*').in('event_id', ids);
+        if (error) return;
+        if (tbl === 'cars') { S.allCars = (data || []).map(fromCarRow); S.ready.cars = true; }
+        if (tbl === 'people') { S.allPeople = (data || []).map(fromPersonRow); S.ready.people = true; }
+        if (tbl === 'seats') { const m = {}; (data || []).forEach(r => m[r.id] = fromSeatRow(r)); S.seats = m; S.ready.seats = true; }
+        refresh();
+        return;
+      }
       let q = sb.from(tbl).select('*');
-      if (isGuest()) q = tbl === 'events' ? q.eq('id', S.guest.eventId) : q.eq('event_id', S.guest.eventId);
+      if (S.guest) q = tbl === 'events' ? q.eq('id', S.guest.eventId) : q.eq('event_id', S.guest.eventId);
       const { data, error } = await q;
       if (error) return;
       if (tbl === 'events') { S.events = (data || []).map(fromEvRow); S.ready.events = true; }
@@ -2878,10 +2966,16 @@
         return;
       }
       const { data: { session } } = await sb.auth.getSession();
-      const urlCode = new URLSearchParams(location.search).get('code');
+      const params = new URLSearchParams(location.search);
+      const urlUser = params.get('u');
+      const urlCode = params.get('code');
       if (session?.user) {
         S.user = session.user;
         await loadAllData();
+      } else if (urlUser) {
+        S.publicOrg = urlUser;
+        await loadUserPublicEvents(urlUser);
+        return;
       } else if (urlCode) {
         if (S.guest?.code?.toUpperCase() === urlCode.toUpperCase() && S.guest?.name) {
           await enterWithCode(urlCode, S.guest.name);

@@ -38,6 +38,7 @@ create table if not exists public.people (
   event_id text references public.events(id) on delete cascade not null,
   user_id uuid references auth.users(id) on delete set null default auth.uid(),
   name text not null,
+  whatsapp text,
   created_at bigint default (extract(epoch from now()) * 1000)::bigint
 );
 
@@ -71,9 +72,9 @@ alter table public.cars enable row level security;
 alter table public.people enable row level security;
 alter table public.seats enable row level security;
 
--- Eventos: cualquier usuario autenticado puede verlos y crear los suyos; solo el creador edita o borra su evento
+-- Eventos: cada usuario autenticado ve y gestiona solo sus propios eventos
 create policy "events_select_auth" on public.events
-  for select to authenticated using (true);
+  for select to authenticated using (auth.uid() = user_id);
 
 create policy "events_insert_own" on public.events
   for insert to authenticated with check (auth.uid() = user_id);
